@@ -1,0 +1,58 @@
+import Bid from "../models/Bid.js";
+import Gig from "../models/Gig.js";
+
+// 🔹 SUBMIT A BID
+export const submitBid = async (req, res) => {
+  try {
+    const { gigId, message, price } = req.body;
+
+    if (!gigId || !message || !price) {
+      return res.status(400).json({ message: "All fields required" });
+    }
+
+    const gig = await Gig.findById(gigId);
+    if (!gig || gig.status !== "open") {
+      return res.status(400).json({ message: "Gig not available" });
+    }
+
+    // Prevent owner from bidding on own gig
+    if (gig.ownerId.toString() === req.user.id) {
+      return res.status(403).json({ message: "Cannot bid on your own gig" });
+    }
+
+    const bid = await Bid.create({
+      gigId,
+      freelancerId: req.user.id,
+      message,
+      price,
+    });
+
+    res.status(201).json(bid);
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
+// 🔹 GET ALL BIDS FOR A GIG (OWNER ONLY)
+export const getBidsForGig = async (req, res) => {
+  try {
+    const { gigId } = req.params;
+
+    const gig = await Gig.findById(gigId);
+    if (!gig) {
+      return res.status(404).json({ message: "Gig not found" });
+    }
+
+    if (gig.ownerId.toString() !== req.user.id) {
+      return res.status(403).json({ message: "Access denied" });
+    }
+
+    const bids = await Bid.find({ gigId })
+      .populate("freelancerId", "name email")
+      .sort({ createdAt: -1 });
+
+    res.json(bids);
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
